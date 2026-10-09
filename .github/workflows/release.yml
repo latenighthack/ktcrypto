@@ -10,7 +10,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  conformance:
+    uses: ./.github/workflows/conformance.yml
   publish:
+    needs: conformance
     name: Publish to Maven Central
     # macOS is required: the iOS Kotlin/Native targets and the swiftklib
     # (CryptoKit) cinterop can only be compiled with Xcode.

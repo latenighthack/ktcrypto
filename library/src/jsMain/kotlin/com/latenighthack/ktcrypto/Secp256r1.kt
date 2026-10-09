@@ -8,12 +8,13 @@ import kotlin.js.Promise
 
 private val ecdhImplementation = object : KeyAgreement<Secp256r1PublicKey, Secp256r1PrivateKey> {
     override suspend fun sharedSecret(privateKey: Secp256r1PrivateKey, publicKey: Secp256r1PublicKey): ByteArray {
-        var result: ByteArray? = null
-        val publicKey = publicKey
-        val privateKey = privateKey
+        // Kotlin property names are mangled in production JS. Capture the actual
+        // CryptoKeys in locals before crossing the raw js() boundary.
+        val publicCryptoKey = publicKey.internalKey
+        val privateCryptoKey = privateKey.internalKey
         val arrayBufferData = (js(
             """
-            crypto.subtle.deriveBits({ "name": "ECDH", "public": publicKey.internalKey}, privateKey.internalKey, 256);
+            crypto.subtle.deriveBits({ "name": "ECDH", "public": publicCryptoKey}, privateCryptoKey, 256);
             """
         ) as Promise<*>).await() as ArrayBuffer
 
