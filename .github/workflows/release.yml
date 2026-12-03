@@ -17,7 +17,7 @@ jobs:
     name: Publish to Maven Central
     # macOS is required: the iOS Kotlin/Native targets and the swiftklib
     # (CryptoKit) cinterop can only be compiled with Xcode.
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
