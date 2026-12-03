@@ -93,11 +93,19 @@ actual class Secp256r1PublicKey(val internalKey: dynamic) : PublicKey {
 }
 
 actual suspend fun Secp256r1PublicKey.Companion.decode(encodedKey: ByteArray): Secp256r1PublicKey {
-    val decodedKey = (js(
-        """
-        crypto.subtle.importKey("raw", encodedKey, { "name": "ECDH", "namedCurve": "P-256" }, true, [])
-        """
-    ) as Promise<*>).await().asDynamic()
+    require(encodedKey.size == 33) { "compressed P-256 public key must be 33 bytes" }
+    require(encodedKey[0] == 2.toByte() || encodedKey[0] == 3.toByte()) { "invalid compressed point prefix" }
+
+    // WebCrypto rejects points that are not on the curve; surface that as IllegalArgumentException.
+    val decodedKey = try {
+        (js(
+            """
+            crypto.subtle.importKey("raw", encodedKey, { "name": "ECDH", "namedCurve": "P-256" }, true, [])
+            """
+        ) as Promise<*>).await().asDynamic()
+    } catch (e: Throwable) {
+        throw IllegalArgumentException("invalid P-256 public key", e)
+    }
 
     return Secp256r1PublicKey(decodedKey)
 }

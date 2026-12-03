@@ -118,8 +118,14 @@ actual class Secp256r1PublicKey(val internalKey: java.security.PublicKey) : Publ
 
 actual suspend fun Secp256r1PublicKey.Companion.decode(encodedKey: ByteArray): Secp256r1PublicKey {
     val params = ECNamedCurveTable.getParameterSpec("secp256r1")
-    val pub = params.curve.decodePoint(encodedKey)
-    return Secp256r1PublicKey(ecKeyFactory.generatePublic(ECPublicKeySpec(pub, params)))
+    return try {
+        val pub = params.curve.decodePoint(encodedKey)
+        Secp256r1PublicKey(ecKeyFactory.generatePublic(ECPublicKeySpec(pub, params)))
+    } catch (e: IllegalArgumentException) {
+        throw e
+    } catch (e: Exception) {
+        throw IllegalArgumentException("invalid P-256 public key", e)
+    }
 }
 
 actual suspend fun Secp256r1PublicKey.encode(): ByteArray {

@@ -4,7 +4,10 @@ import java.security.SecureRandom
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-actual suspend fun AESSymmetricKey.Companion.decodeKey(encodedKey: ByteArray) = AESSymmetricKey(encodedKey)
+actual suspend fun AESSymmetricKey.Companion.decodeKey(encodedKey: ByteArray): AESSymmetricKey {
+    require(encodedKey.size == 16 || encodedKey.size == 24 || encodedKey.size == 32) { "AES key must be 16, 24 or 32 bytes" }
+    return AESSymmetricKey(encodedKey)
+}
 
 actual suspend fun AESSymmetricKey.encodePublic() = internalKey
 
