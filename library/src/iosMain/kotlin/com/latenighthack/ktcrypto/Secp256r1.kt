@@ -57,7 +57,8 @@ actual class Secp256r1PrivateKey(val internalKey: ByteArray) : PrivateKey {
 
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 actual suspend fun Secp256r1PrivateKey.Companion.fromRaw(raw: ByteArray): Secp256r1PrivateKey {
-    // T02: also call isValidP256Scalar(raw) here once commonMain has it
+    require(isValidP256Scalar(raw)) { "invalid P-256 private key scalar" }
+
     val validated = ktCrypto.fromRawPrivateKey(raw.toNSData())
         ?: throw IllegalArgumentException("Invalid P-256 private scalar")
     return Secp256r1PrivateKey(validated.toByteArray())
@@ -89,7 +90,8 @@ actual suspend fun Secp256r1KeyPair.Companion.generate(): Secp256r1KeyPair {
 
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 actual suspend fun Secp256r1KeyPair.Companion.fromPrivateKey(raw: ByteArray): Secp256r1KeyPair? {
-    // T02: also call isValidP256Scalar(raw) here once commonMain has it
+    if (!isValidP256Scalar(raw)) return null
+
     return ktCrypto.fromPrivateKey(raw.toNSData())?.let { nativePair ->
         Secp256r1KeyPair(
             publicKey = Secp256r1PublicKey((nativePair["publicKey"] as NSData).toByteArray()),
