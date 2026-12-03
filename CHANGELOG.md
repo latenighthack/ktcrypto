@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.1.0
+
+Adds macOS, Linux and Windows targets. Wire formats are unchanged (raw 64-byte `r ‖ s` signatures,
+33-byte SEC1 compressed public keys, 32-byte raw private scalars, AES-GCM `iv ‖ ct ‖ tag`).
+
+### New targets and backends
+
+| Targets | Backend |
+| --- | --- |
+| `macosArm64`, `macosX64` (macOS 13+) | The CryptoKit Swift shim and CommonCrypto, as on iOS |
+| `linuxX64`, `linuxArm64` | The distribution's OpenSSL 3 `libcrypto.so.3`, loaded with `dlopen` at run time |
+| `mingwX64` (Windows 10+) | CNG: `bcrypt.dll` and `ncrypt.dll` |
+
+### `KtCrypto.isAvailable()`
+
+New common API. It is `false` only on Linux when `libcrypto.so.3` (OpenSSL 3) cannot be loaded, and
+every operation then throws `UnsupportedOperationException`.
+
+### Source changes behind the new targets
+
+- **Apple:** `iosMain` and `iosTest` moved to `appleMain` and `appleTest`, shared by iOS and macOS.
+  No API change.
+- **Signature encoding:** the raw↔DER helpers moved to common code. JVM and Android behavior is
+  unchanged.
+- **Public keys:** SEC1 P-256 point decompression and compression are now available in common code,
+  for backends that need X and Y.
+
+### Linux safety
+
+- `libcrypto.so.3` is opened with `RTLD_LOCAL`, and every function is resolved with `dlsym` on that
+  handle only, never from the global scope.
+- Nothing links against OpenSSL, and a shared library containing ktcrypto exports no OpenSSL symbols.
+- A two-OpenSSL test runs the suite with a second, aborting "OpenSSL" preloaded.
+
+### Tests
+
+- Cross-platform agreement vectors, including signatures made on the JVM, macOS, Linux and JS.
+- Linux: a system with no `libcrypto.so.3`, and a symbol check of a shared library.
+- Windows: ECDH byte order and private scalar import.
+- CI now also runs `macosArm64Test`, `linuxX64Test`, the `linuxArm64` test binary and
+  `mingwX64Test`.
+
+### Verification status
+
+- **Windows on real hardware:** TODO(root): Windows real-hardware status.
+- **Fullhouse consumers:** TODO(root): Fullhouse consumer results.
+
 ## 0.0.10
 
 Fixes a hang in `derive`, makes every platform agree on which P-256 private keys are valid, and
