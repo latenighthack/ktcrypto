@@ -43,6 +43,20 @@ kotlin {
         }
     }
 
+    listOf(
+        linuxX64(),
+        linuxArm64()
+    ).forEach { target ->
+        // Bindings only: libcrypto is dlopen'ed at run time, so there are deliberately no linkerOpts.
+        target.compilations.getByName("main").cinterops.create("libcrypto") {
+            defFile(file("src/nativeInterop/cinterop/libcrypto.def"))
+            includeDirs(file("src/nativeInterop/openssl/include"))
+        }
+        // Test-only: scripts/linux-symbol-check.sh inspects what a shared library built from ktcrypto exports.
+        if (providers.gradleProperty("ktcryptoSymbolCheck").isPresent) {
+            target.binaries.sharedLib("ktcryptoProbe", listOf(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.DEBUG))
+        }
+    }
 
     sourceSets {
         val commonMain by getting {
@@ -114,4 +128,21 @@ swiftklib {
         minIos = 16 // CryptoKit compressedRepresentation (SEC1) requires iOS 16+
         minMacos = 13 // same API: compressedRepresentation requires macOS 13+ (the iOS 16 release)
     }
+}
+
+// Kotlin only creates a test task for linuxX64. This one runs the arm64 test binary: directly on an arm64
+// Linux host, otherwise through Docker (an x64 host needs qemu binfmt support for linux/arm64).
+if (System.getProperty("os.name") == "Linux") {
+    val linuxArm64Test = tasks.register<Exec>("linuxArm64Test") {
+        group = "verification"
+        description = "Runs the linuxArm64 tests."
+        dependsOn("linkDebugTestLinuxArm64")
+        val kexe = layout.buildDirectory.file("bin/linuxArm64/debugTest/test.kexe").get().asFile.absolutePath
+        if (System.getProperty("os.arch") == "aarch64") {
+            commandLine(kexe)
+        } else {
+            commandLine(rootProject.file("scripts/linux-test.sh").absolutePath, "--arch", "arm64", kexe)
+        }
+    }
+    tasks.named("allTests") { dependsOn(linuxArm64Test) }
 }

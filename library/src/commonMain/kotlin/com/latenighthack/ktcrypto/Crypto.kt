@@ -2,6 +2,18 @@
 
 package com.latenighthack.ktcrypto
 
+/** Library-wide queries. */
+object KtCrypto {
+    /**
+     * Whether the platform's crypto backend can be used. Always true except on Linux, where it is false
+     * if `libcrypto.so.3` (OpenSSL 3) cannot be loaded; every operation then throws
+     * [UnsupportedOperationException]. Apps can probe this at startup.
+     */
+    fun isAvailable(): Boolean = isCryptoBackendAvailable()
+}
+
+internal expect fun isCryptoBackendAvailable(): Boolean
+
 interface Digest
 
 object SHA256 : Digest

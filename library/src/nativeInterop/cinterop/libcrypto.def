@@ -1,0 +1,118 @@
+package = com.latenighthack.ktcrypto.openssl
+---
+// Runtime binding to libcrypto 3. Nothing here references an OpenSSL symbol at link time: the headers
+// provide types and signatures only (`__typeof__` is unevaluated), and every function is resolved with
+// dlsym on the handle returned by dlopen, never from the global scope.
+#define OPENSSL_SUPPRESS_DEPRECATED 1 // EC_POINT_mul: deprecated in 3.0, exported by all 3.x
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE 1
+#endif
+#include <dlfcn.h>
+#include <stddef.h>
+#include <openssl/bn.h>
+#include <openssl/core_names.h>
+#include <openssl/crypto.h>
+#include <openssl/ec.h>
+#include <openssl/err.h>
+#include <openssl/evp.h>
+#include <openssl/obj_mac.h>
+#include <openssl/param_build.h>
+#include <openssl/params.h>
+#include <openssl/rand.h>
+
+#define KTC_FUNCTIONS(F) \
+    F(OpenSSL_version_num) \
+    F(ERR_set_mark) \
+    F(ERR_pop_to_mark) \
+    F(RAND_bytes) \
+    F(EVP_sha256) \
+    F(EVP_Digest) \
+    F(EVP_aes_128_gcm) \
+    F(EVP_aes_192_gcm) \
+    F(EVP_aes_256_gcm) \
+    F(EVP_CIPHER_CTX_new) \
+    F(EVP_CIPHER_CTX_free) \
+    F(EVP_CIPHER_CTX_ctrl) \
+    F(EVP_EncryptInit_ex) \
+    F(EVP_EncryptUpdate) \
+    F(EVP_EncryptFinal_ex) \
+    F(EVP_DecryptInit_ex) \
+    F(EVP_DecryptUpdate) \
+    F(EVP_DecryptFinal_ex) \
+    F(BN_new) \
+    F(BN_bin2bn) \
+    F(BN_bn2binpad) \
+    F(BN_clear_free) \
+    F(EC_GROUP_new_by_curve_name) \
+    F(EC_GROUP_free) \
+    F(EC_POINT_new) \
+    F(EC_POINT_free) \
+    F(EC_POINT_mul) \
+    F(EC_POINT_oct2point) \
+    F(EC_POINT_point2oct) \
+    F(OSSL_PARAM_BLD_new) \
+    F(OSSL_PARAM_BLD_free) \
+    F(OSSL_PARAM_BLD_push_utf8_string) \
+    F(OSSL_PARAM_BLD_push_octet_string) \
+    F(OSSL_PARAM_BLD_push_BN) \
+    F(OSSL_PARAM_BLD_to_param) \
+    F(OSSL_PARAM_free) \
+    F(EVP_PKEY_CTX_new_from_name) \
+    F(EVP_PKEY_CTX_new_from_pkey) \
+    F(EVP_PKEY_CTX_free) \
+    F(EVP_PKEY_CTX_set_group_name) \
+    F(EVP_PKEY_fromdata_init) \
+    F(EVP_PKEY_fromdata) \
+    F(EVP_PKEY_keygen_init) \
+    F(EVP_PKEY_generate) \
+    F(EVP_PKEY_free) \
+    F(EVP_PKEY_get_bn_param) \
+    F(EVP_PKEY_get_octet_string_param) \
+    F(EVP_MD_CTX_new) \
+    F(EVP_MD_CTX_free) \
+    F(EVP_DigestSignInit) \
+    F(EVP_DigestSign) \
+    F(EVP_DigestVerifyInit) \
+    F(EVP_DigestVerify) \
+    F(EVP_PKEY_derive_init) \
+    F(EVP_PKEY_derive_set_peer) \
+    F(EVP_PKEY_derive)
+
+// The function table: one typed pointer per function, named after it.
+#define KTC_FIELD(name) __typeof__(name) *name;
+struct ktc_libcrypto { KTC_FUNCTIONS(KTC_FIELD) };
+#undef KTC_FIELD
+
+static inline size_t ktc_libcrypto_size(void) { return sizeof(struct ktc_libcrypto); }
+
+// RTLD_LOCAL: the process may hold other OpenSSL copies; ours must not become visible to them.
+static inline void *ktc_dlopen(const char *library) { return dlopen(library, RTLD_NOW | RTLD_LOCAL); }
+static inline void ktc_dlclose(void *handle) { dlclose(handle); }
+static inline const char *ktc_dlerror(void) { return dlerror(); }
+
+// Fills the table from `handle` only. Returns NULL on success, else the first missing symbol's name.
+static inline const char *ktc_resolve(void *handle, struct ktc_libcrypto *api) {
+#define KTC_RESOLVE(name) \
+    api->name = (__typeof__(name) *) dlsym(handle, #name); \
+    if (api->name == NULL) return #name;
+    KTC_FUNCTIONS(KTC_RESOLVE)
+#undef KTC_RESOLVE
+    return NULL;
+}
+
+// Diagnostics for tests: how many functions the table has, and which object each pointer lives in.
+static inline int ktc_function_count(void) {
+    return (int) (sizeof(struct ktc_libcrypto) / sizeof(void (*)(void)));
+}
+static inline const char *ktc_function_owner(const struct ktc_libcrypto *api, int index) {
+    void *address = ((void *const *) api)[index];
+    Dl_info info;
+    return dladdr(address, &info) ? info.dli_fname : NULL;
+}
+// What the process's *global* scope resolves `name` to (NULL if nothing). Tests use this to prove that
+// another OpenSSL really is loaded; the library itself never looks symbols up this way.
+static inline const char *ktc_global_symbol_owner(const char *name) {
+    void *address = dlsym(RTLD_DEFAULT, name);
+    Dl_info info;
+    return address != NULL && dladdr(address, &info) ? info.dli_fname : NULL;
+}
