@@ -7,7 +7,7 @@ import kotlin.test.assertFails
 import kotlin.test.assertTrue
 
 /**
- * AES.generateKey was TODO() on iOS, crashing Sealing.seal (join-conversation flow) with
+ * AES.generateKey was TODO() on iOS (these tests now run on all Apple targets), crashing Sealing.seal (join-conversation flow) with
  * NotImplementedError, and InternalGCM required an externally-installed _aesGCMProvider that
  * nothing set. Regression guard for the native CryptoKit implementation. Wire format must match
  * JVM/JS: iv(12) ‖ ciphertext ‖ tag(16).
@@ -47,7 +47,7 @@ class AESIosTest {
     }
 }
 
-/** iOS surfaces decrypt failures as IllegalArgumentException (JVM/JS keep their native types). */
+/** Apple targets surface decrypt failures as IllegalArgumentException (JVM/JS keep their native types). */
 class AESIosDecryptErrorTest {
     @Test
     fun decryptFailuresAreIllegalArgument() = runBlocking {

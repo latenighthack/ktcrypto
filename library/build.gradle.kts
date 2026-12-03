@@ -30,7 +30,9 @@ kotlin {
     listOf(
         iosX64(),
         iosArm64(),
-        iosSimulatorArm64()
+        iosSimulatorArm64(),
+        macosArm64(),
+        macosX64()
     ).forEach {
         it.compilations {
             val main by getting {
@@ -110,5 +112,6 @@ swiftklib {
         path = file("native/KtCrypto")
         packageName("com.latenighthack.objclibs.ktcrypto")
         minIos = 16 // CryptoKit compressedRepresentation (SEC1) requires iOS 16+
+        minMacos = 13 // same API: compressedRepresentation requires macOS 13+ (the iOS 16 release)
     }
 }
