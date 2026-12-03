@@ -61,6 +61,8 @@ actual suspend fun Secp256r1KeyPair.Companion.generate() = KeyPairGenerator.getI
 
 
 actual suspend fun Secp256r1KeyPair.Companion.fromPrivateKey(raw: ByteArray): Secp256r1KeyPair? {
+    if (!isValidP256Scalar(raw)) return null
+
     val params = ECNamedCurveTable.getParameterSpec("secp256r1")
     val domainParams = ECParameterSpec(params.curve, params.g, params.n, params.h, params.seed)
 
@@ -78,6 +80,9 @@ actual suspend fun Secp256r1KeyPair.Companion.fromPrivateKey(raw: ByteArray): Se
 
 actual class Secp256r1PublicKey(val internalKey: java.security.PublicKey) : PublicKey {
     actual override suspend fun verify(message: ByteArray, signature: ByteArray): Boolean {
+        // Raw r‖s must be exactly 64 bytes.
+        if (signature.size != 64) return false
+
         val ecdsaSign: Signature = Signature.getInstance("SHA256withECDSA", bcProvider)
         ecdsaSign.initVerify(internalKey)
         ecdsaSign.update(message)
@@ -100,7 +105,12 @@ actual class Secp256r1PublicKey(val internalKey: java.security.PublicKey) : Publ
         derSig[4+rBytes.size+1] = sBytes.size.toByte()
         sBytes.copyInto(derSig,  4 + rBytes.size + 2)
 
-        return  ecdsaSign.verify(derSig)
+        // Malformed signatures (e.g. r or s of 0 or >= n) must report false, not throw.
+        return try {
+            ecdsaSign.verify(derSig)
+        } catch (e: Exception) {
+            false
+        }
     }
 
     actual companion object
@@ -136,6 +146,8 @@ actual class Secp256r1PrivateKey(val internalKey: java.security.PrivateKey) : Pr
 }
 
 actual suspend fun Secp256r1PrivateKey.Companion.fromRaw(raw: ByteArray): Secp256r1PrivateKey {
+    require(isValidP256Scalar(raw)) { "invalid P-256 private key scalar" }
+
     val params = ECNamedCurveTable.getParameterSpec("secp256r1")
     val domainParams = ECParameterSpec(params.curve, params.g, params.n, params.h, params.seed)
 

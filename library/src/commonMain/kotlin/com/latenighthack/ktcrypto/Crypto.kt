@@ -91,22 +91,71 @@ expect suspend fun Secp256r1KeyPair.Companion.generate(): Secp256r1KeyPair
 expect suspend fun Secp256r1KeyPair.Companion.fromPrivateKey(raw: ByteArray): Secp256r1KeyPair?
 
 suspend fun Secp256r1KeyPair.derive(seq: ULong): Pair<Secp256r1KeyPair, ULong> {
-    val rootSeed = this.privateKey.encode()
-    val buf = ByteArray(rootSeed.size + 8)
-    rootSeed.copyInto(buf)
+    val root = this.privateKey.encode()
+    require(root.size == 32) { "root private key must be 32 bytes" }
 
-    var usedSeq = seq
+    val (candidate, usedSeq) = deriveScalar(root, seq) { SHA256.digest(it) }
+    val keyPair = Secp256r1KeyPair.fromPrivateKey(candidate)
+        ?: throw IllegalStateException("platform rejected valid scalar")
+
+    return Pair(keyPair, usedSeq)
+}
+
+// n, the order of the P-256 base point, big-endian.
+private val p256Order = intArrayOf(
+    0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0xBC, 0xE6, 0xFA, 0xAD, 0xA7, 0x17, 0x9E, 0x84,
+    0xF3, 0xB9, 0xCA, 0xC2, 0xFC, 0x63, 0x25, 0x51,
+)
+
+/** True iff [bytes] is exactly 32 bytes and, as an unsigned big-endian integer, 1 <= value <= n - 1. */
+internal fun isValidP256Scalar(bytes: ByteArray): Boolean {
+    if (bytes.size != 32) return false
+
+    if (bytes.all { it == 0.toByte() }) return false
+
+    // Must be strictly less than n.
+    for (i in 0 until 32) {
+        val b = bytes[i].toInt() and 0xFF
+        val n = p256Order[i]
+        if (b < n) return true
+        if (b > n) return false
+    }
+
+    return false // equal to n
+}
+
+/**
+ * Finds the first valid P-256 scalar of SHA-256-style `digest(root || s)` for s = [seq], [seq]+1, ...,
+ * where s is encoded as 8 big-endian bytes. Returns the scalar and the s that produced it.
+ * Throws [IllegalStateException] rather than wrapping if no valid scalar exists up to ULong.MAX_VALUE.
+ */
+internal suspend fun deriveScalar(
+    root: ByteArray,
+    seq: ULong,
+    digest: suspend (ByteArray) -> ByteArray,
+): Pair<ByteArray, ULong> {
+    val buf = ByteArray(root.size + 8)
+    root.copyInto(buf)
+
+    var s = seq
 
     while (true) {
         for (i in 1..8) {
-            buf[buf.size - i] = (usedSeq shr (i - 1) * 8 and 255u).toByte()
+            buf[buf.size - i] = (s shr (i - 1) * 8 and 255u).toByte()
         }
 
-        val privateKey = SHA256.digest(buf)
-        val derived = Secp256r1KeyPair.fromPrivateKey(privateKey)
-        if (derived != null) {
-            return Pair(derived, usedSeq)
+        val candidate = digest(buf)
+        if (isValidP256Scalar(candidate)) {
+            return Pair(candidate, s)
         }
+
+        if (s == ULong.MAX_VALUE) {
+            throw IllegalStateException("no valid derived scalar before sequence overflow")
+        }
+
+        s++
     }
 }
 

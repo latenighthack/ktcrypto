@@ -45,6 +45,8 @@ actual suspend fun Secp256r1KeyPair.Companion.generate(): Secp256r1KeyPair {
 }
 
 actual suspend fun Secp256r1KeyPair.Companion.fromPrivateKey(raw: ByteArray): Secp256r1KeyPair? {
+    if (!isValidP256Scalar(raw)) return null
+
     val pkcs8 = encodePKCS8Private(raw)
     val cryptoKeyPair = (js(
         """
@@ -68,6 +70,8 @@ actual suspend fun Secp256r1KeyPair.Companion.fromPrivateKey(raw: ByteArray): Se
 
 actual class Secp256r1PublicKey(val internalKey: dynamic) : PublicKey {
     actual override suspend fun verify(message: ByteArray, signature: ByteArray): Boolean {
+        if (signature.size != 64) return false
+
         val internalKey = this.internalKey
         val signature = signature
         val message = message
@@ -142,6 +146,8 @@ actual class Secp256r1PrivateKey(val internalKey: dynamic) : PrivateKey {
 }
 
 actual suspend fun Secp256r1PrivateKey.Companion.fromRaw(raw: ByteArray): Secp256r1PrivateKey {
+    require(isValidP256Scalar(raw)) { "invalid P-256 private key scalar" }
+
     val pkcs8 = encodePKCS8Private(raw)
     val decoded = (js(
         """
