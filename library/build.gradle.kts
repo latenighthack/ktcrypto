@@ -20,6 +20,13 @@ kotlin {
     }
     jvm {
     }
+    // Windows: CNG (bcrypt/ncrypt) through the built-in platform.windows bindings.
+    // platform.windows already links -lbcrypt, but not -lncrypt.
+    mingwX64 {
+        binaries.all {
+            linkerOpts("-lncrypt")
+        }
+    }
     androidTarget {
         publishLibraryVariants("release")
         @OptIn(ExperimentalKotlinGradlePluginApi::class)
