@@ -47,15 +47,13 @@ every operation then throws `UnsupportedOperationException`.
 
 ### Verification status
 
-- **Windows on real hardware: not yet run.** The `windows-latest` CI job (`mingwX64Test`) is the
-  first real check. It runs when `main` is pushed, and `release.yml` runs it before publishing.
-  - **Wine (Wine 10.0 in Docker on a Mac):** the suite runs, and SHA-256, random, AES-GCM 128/256,
-    verify, and generate → sign → verify → ECDH on generated keys pass.
-  - **Not testable under Wine:** Wine's `ncrypt` has no elliptic-curve support, so deriving a public
-    key from a private scalar (`fromPrivateKey`, `derive`, and `sign`/ECDH after `fromRaw`) has not
-    run anywhere. Nor has AES-192-GCM, which Wine lacks.
-  - **Open question:** whether CNG derives the public key from a PKCS#8 blob that has none is the
-    main open question for that CI run.
+- **Windows:** the `windows-latest` CI job (`mingwX64Test`, run 47185787138 on `031e43c`, the first
+  real Windows run) passed all 57 tests. That includes deriving a public key from a PKCS#8 blob
+  without one, the ECDH byte order, and AES-192-GCM. Under Wine, which has no elliptic curves in
+  `ncrypt` and no AES-192-GCM, only the rest of the suite runs; use Wine as a quick local check.
+- **Linux on GitHub runners:** on `ubuntu-24.04`, the suite passed natively on `linuxX64`. On
+  `ubuntu-24.04-arm`, the `linuxArm64` binary, built on x64, passed (58 tests each). The
+  two-OpenSSL and missing-libcrypto checks passed on both, and the symbol check on x64.
 - **Fullhouse consumers**, run on 2026-12-03 against `23ead8c`:
   - **Setup:** `./fh deps publish` in workspace mode built `ktcrypto`, `lockers` (kitkit, HEAD
     `461e8af`) and `social` (HEAD `e4a4578`) against the candidate. This compiled their JVM,
