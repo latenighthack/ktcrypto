@@ -7,7 +7,8 @@ import kotlin.test.*
  * CNG-specific checks. Expected values were produced by the JVM (BouncyCastle) backend; the scalar A key
  * pair is also the one in RFC 6979 appendix A.2.5.
  *
- * Real Windows is what these are for: Wine's ncrypt.dll has no elliptic-curve support.
+ * Real Windows is what these are for: Wine's ncrypt.dll has no elliptic-curve support, so under Wine the
+ * tests that have to derive a public key from a bare scalar fail.
  */
 class CngTest {
     private val scalarA = "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"
@@ -56,6 +57,43 @@ class CngTest {
         // The generated scalar and public key belong together.
         val imported = assertNotNull(Secp256r1KeyPair.fromPrivateKey(pair.privateKey.encode()))
         assertContentEquals(pair.publicKey.encode(), imported.publicKey.encode())
+    }
+
+    /** bcrypt only: generated keys already carry their public points, so nothing is derived by ncrypt. */
+    @Test fun generatedKeysSignVerifyAndAgree() = runTest {
+        val a = Secp256r1KeyPair.generate()
+        val b = Secp256r1KeyPair.generate()
+        assertFalse(a.privateKey.encode().contentEquals(b.privateKey.encode()))
+
+        // encode() -> decode() recovers Y through the common decompression, matching CNG's own Y.
+        for (pair in listOf(a, b)) {
+            val encoded = pair.publicKey.encode()
+            assertEquals(33, encoded.size)
+            assertContentEquals(pair.publicKey.internalKey, Secp256r1PublicKey.decode(encoded).internalKey)
+        }
+
+        val signature = a.privateKey.sign(message)
+        assertEquals(64, signature.size)
+        assertTrue(Secp256r1PublicKey.decode(a.publicKey.encode()).verify(message, signature))
+        assertFalse(b.publicKey.verify(message, signature))
+
+        val ab = Secp256r1.ECDH.sharedSecret(a.privateKey, Secp256r1PublicKey.decode(b.publicKey.encode()))
+        val ba = Secp256r1.ECDH.sharedSecret(b.privateKey, Secp256r1PublicKey.decode(a.publicKey.encode()))
+        assertEquals(32, ab.size)
+        assertContentEquals(ab, ba)
+    }
+
+    /**
+     * The fixed-vector ECDH byte order and signing checks with the public point supplied, so that they
+     * exercise bcrypt even where ncrypt cannot derive it (Wine).
+     */
+    @Test fun knownKeyAgreesAndSignsWithSuppliedPublicPoint() = runTest {
+        val a = Secp256r1PrivateKey.fromRaw(hex(scalarA))
+        a.cachedPublicPoint = Secp256r1PublicKey.decode(hex(publicA)).internalKey
+
+        val secret = Secp256r1.ECDH.sharedSecret(a, Secp256r1PublicKey.decode(hex(publicB)))
+        assertEquals("455bcd43eaea20ee9d816cd7fb51b6f4c084686a8053aca6877cd9b4b066fa40", secret.toHex())
+        assertTrue(Secp256r1PublicKey.decode(hex(publicA)).verify(message, a.sign(message)))
     }
 
     @Test fun decryptsJvmAes192Ciphertexts() = runTest {

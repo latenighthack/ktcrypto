@@ -11,7 +11,7 @@ Adds macOS, Linux and Windows targets. Wire formats are unchanged (raw 64-byte `
 | --- | --- |
 | `macosArm64`, `macosX64` (macOS 13+) | The CryptoKit Swift shim and CommonCrypto, as on iOS |
 | `linuxX64`, `linuxArm64` | The distribution's OpenSSL 3 `libcrypto.so.3`, loaded with `dlopen` at run time |
-| `mingwX64` (Windows 10+) | CNG: `bcrypt.dll` and `ncrypt.dll` |
+| `mingwX64` (Windows 10+) | CNG: `bcrypt.dll` for all operations, plus `ncrypt.dll` to derive a public key from a private scalar |
 
 ### `KtCrypto.isAvailable()`
 

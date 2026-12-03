@@ -9,6 +9,7 @@ import platform.windows.NCryptOpenStorageProvider
 /*
  * Shared helpers for the CNG (bcrypt.dll / ncrypt.dll) backend. No CNG handle outlives the call that
  * created it: key classes hold raw bytes and every operation imports them again.
+ * The ncrypt helpers below serve only public key derivation (Secp256r1.kt).
  */
 
 // Pseudo-handles (Windows 10+). The mingw-w64 headers in the Kotlin/Native sysroot do not define these

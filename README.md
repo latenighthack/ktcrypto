@@ -16,7 +16,7 @@ published as `com.latenighthack.ktcrypto:ktcrypto-library`.
 | iOS 16+ | `iosArm64`, `iosX64`, `iosSimulatorArm64` | A CryptoKit Swift shim for P-256 and AES-GCM; CommonCrypto for SHA-256; the Security framework for random |
 | macOS 13+ | `macosArm64`, `macosX64` | The existing CryptoKit Swift shim and CommonCrypto, as on iOS |
 | Linux | `linuxX64`, `linuxArm64` | The distribution's OpenSSL `libcrypto.so.3`, loaded with `dlopen` at runtime. Requires OpenSSL 3. Distribution security updates apply |
-| Windows 10+ | `mingwX64` | CNG: `bcrypt.dll` for hashing, random and AES; `ncrypt.dll` for P-256 keys |
+| Windows 10+ | `mingwX64` | CNG: `bcrypt.dll` for hashing, random, AES and P-256 (generate, sign, verify, ECDH); `ncrypt.dll` only to derive a public key from a private scalar |
 
 ## Wire formats
 
