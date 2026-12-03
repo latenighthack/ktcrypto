@@ -46,3 +46,19 @@ class AESIosTest {
         Unit
     }
 }
+
+/** iOS surfaces decrypt failures as IllegalArgumentException (JVM/JS keep their native types). */
+class AESIosDecryptErrorTest {
+    @Test
+    fun decryptFailuresAreIllegalArgument() = runBlocking {
+        val key = AES.generateKey()
+        kotlin.test.assertFailsWith<IllegalArgumentException> { AES.GCM.decrypt(key, ByteArray(27)) }
+        kotlin.test.assertFailsWith<IllegalArgumentException> { AES.GCM.decrypt(key, ByteArray(0)) }
+
+        val ct = AES.GCM.encrypt(key, "attack at dawn".encodeToByteArray())
+        val tampered = ct.copyOf().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }
+        kotlin.test.assertFailsWith<IllegalArgumentException> { AES.GCM.decrypt(key, tampered) }
+        kotlin.test.assertFailsWith<IllegalArgumentException> { AES.GCM.decrypt(AES.generateKey(), ct) }
+        Unit
+    }
+}
