@@ -33,6 +33,9 @@ Linux needs OpenSSL 3, for example Ubuntu 22.04+, Debian 12+, RHEL 9+ or Fedora 
 `libcrypto.so.3` is loaded with `dlopen` at run time, so there is no link-time dependency on OpenSSL,
 and the distribution's security updates apply without rebuilding your app.
 
+Only `libcrypto.so.3` is loaded. Fedora 45 and later ship OpenSSL 4 by default. There, install the
+`openssl3-libs` package. OpenSSL 4 (`libcrypto.so.4`) is not supported yet.
+
 If the library cannot be loaded, `KtCrypto.isAvailable()` returns `false` and every operation throws
 `UnsupportedOperationException`. On all other platforms it returns `true`. Probe it at startup:
 

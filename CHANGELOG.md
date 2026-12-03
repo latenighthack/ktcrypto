@@ -33,6 +33,9 @@ every operation then throws `UnsupportedOperationException`.
   handle only, never from the global scope.
 - Nothing links against OpenSSL, and a shared library containing ktcrypto exports no OpenSSL symbols.
 - A two-OpenSSL test runs the suite with a second, aborting "OpenSSL" preloaded.
+- Only `libcrypto.so.3` is loaded. Fedora 45 and later ship OpenSSL 4 (`libcrypto.so.4`) by default.
+  There, install `openssl3-libs`, or `KtCrypto.isAvailable()` is `false`. OpenSSL 4 support is
+  planned for the next release.
 
 ### Tests
 
