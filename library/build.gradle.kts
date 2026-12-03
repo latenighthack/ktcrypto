@@ -135,19 +135,17 @@ swiftklib {
     }
 }
 
-// Kotlin only creates a test task for linuxX64. This one runs the arm64 test binary: directly on an arm64
-// Linux host, otherwise through Docker (an x64 host needs qemu binfmt support for linux/arm64).
-if (System.getProperty("os.name") == "Linux") {
+// Kotlin only creates a test task for linuxX64. This one runs the arm64 test binary through Docker on an
+// x64 Linux host (needs qemu binfmt support for linux/arm64). It is not registered on arm64 hosts:
+// Kotlin/Native has no Linux arm64 host toolchain, so Gradle cannot build there. CI links the binary on x64
+// (linkDebugTestLinuxArm64) and runs test.kexe directly on an arm64 runner (.github/workflows/conformance.yml).
+if (System.getProperty("os.name") == "Linux" && System.getProperty("os.arch") != "aarch64") {
     val linuxArm64Test = tasks.register<Exec>("linuxArm64Test") {
         group = "verification"
-        description = "Runs the linuxArm64 tests."
+        description = "Runs the linuxArm64 tests in Docker."
         dependsOn("linkDebugTestLinuxArm64")
         val kexe = layout.buildDirectory.file("bin/linuxArm64/debugTest/test.kexe").get().asFile.absolutePath
-        if (System.getProperty("os.arch") == "aarch64") {
-            commandLine(kexe)
-        } else {
-            commandLine(rootProject.file("scripts/linux-test.sh").absolutePath, "--arch", "arm64", kexe)
-        }
+        commandLine(rootProject.file("scripts/linux-test.sh").absolutePath, "--arch", "arm64", kexe)
     }
     tasks.named("allTests") { dependsOn(linuxArm64Test) }
 }

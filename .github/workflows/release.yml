@@ -15,8 +15,11 @@ jobs:
   publish:
     needs: conformance
     name: Publish to Maven Central
-    # macOS is required: the iOS Kotlin/Native targets and the swiftklib
-    # (CryptoKit) cinterop can only be compiled with Xcode.
+    # macOS is required: the iOS and macOS Kotlin/Native targets and the swiftklib
+    # (CryptoKit) cinterop can only be compiled with Xcode. The linuxX64, linuxArm64
+    # and mingwX64 klibs are cross-compiled here too: Linux needs only the vendored
+    # OpenSSL headers, mingw only the CNG headers and import libraries in the
+    # Kotlin/Native sysroot.
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

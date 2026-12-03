@@ -4,6 +4,9 @@ on:
     branches: [main]
   pull_request:
   workflow_call:
+  workflow_dispatch:
+
+# Each job names its test tasks. Don't use allTests: on a Linux host it also pulls in the Android tests.
 jobs:
   platforms:
     runs-on: macos-latest
@@ -18,4 +21,108 @@ jobs:
         run: >
           ./gradlew :library:jvmTest :library:jsBrowserTest
           :library:testReleaseUnitTest :library:iosSimulatorArm64Test
+          :library:macosArm64Test
           --no-build-cache --console=plain
+      - name: Upload test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-macos
+          path: |
+            library/build/test-results/**
+            library/build/reports/**
+
+  linux-x64:
+    # Ubuntu 24.04 has OpenSSL 3.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      # Kotlin/Native has no Linux arm64 host toolchain, so the arm64 test binary is built here.
+      - name: Link the Linux test binaries
+        run: >
+          ./gradlew :library:linkDebugTestLinuxX64 :library:linkDebugTestLinuxArm64
+          --no-build-cache --console=plain
+      - name: Upload the linuxArm64 test binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: linuxArm64-test-binary
+          path: library/build/bin/linuxArm64/debugTest/test.kexe
+          if-no-files-found: error
+      - name: Run linuxX64 tests
+        run: ./gradlew :library:linuxX64Test --no-build-cache --console=plain
+      - name: Run the suite with a second OpenSSL preloaded
+        run: scripts/linux-two-openssl-test.sh --native --arch x64
+      - name: Check behaviour without libcrypto.so.3
+        run: scripts/linux-missing-libcrypto-test.sh --native --arch x64
+      - name: Check shared library symbols (x64 and arm64)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq binutils binutils-multiarch
+          scripts/linux-symbol-check.sh --native
+      - name: Upload test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-linux-x64
+          path: |
+            library/build/test-results/**
+            library/build/reports/**
+
+  linux-arm64:
+    # No Gradle here: this runs the binary that linux-x64 built.
+    needs: linux-x64
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linuxArm64-test-binary
+          path: library/build/bin/linuxArm64/debugTest
+      - name: Run linuxArm64 tests
+        shell: bash
+        run: |
+          chmod +x library/build/bin/linuxArm64/debugTest/test.kexe
+          mkdir -p library/build/test-results/linuxArm64Test
+          library/build/bin/linuxArm64/debugTest/test.kexe 2>&1 | tee library/build/test-results/linuxArm64Test/output.log
+      - name: Run the suite with a second OpenSSL preloaded
+        shell: bash
+        run: >
+          scripts/linux-two-openssl-test.sh --native --arch arm64 2>&1
+          | tee library/build/test-results/linuxArm64Test/two-openssl.log
+      - name: Check behaviour without libcrypto.so.3
+        shell: bash
+        run: >
+          scripts/linux-missing-libcrypto-test.sh --native --arch arm64 2>&1
+          | tee library/build/test-results/linuxArm64Test/missing-libcrypto.log
+      - name: Upload test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-linux-arm64
+          path: library/build/test-results/**
+
+  windows:
+    # The real Windows check: Wine's ncrypt has no elliptic-curve support.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run mingwX64 tests
+        run: .\gradlew.bat :library:mingwX64Test --no-build-cache --console=plain
+      - name: Upload test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-windows
+          path: |
+            library/build/test-results/**
+            library/build/reports/**
