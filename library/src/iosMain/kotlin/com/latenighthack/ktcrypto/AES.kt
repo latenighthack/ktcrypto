@@ -9,7 +9,12 @@ import kotlinx.cinterop.ExperimentalForeignApi
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 private val ktCrypto = KtCrypto()
 
-actual suspend fun AESSymmetricKey.Companion.decodeKey(encodedKey: ByteArray) = AESSymmetricKey(encodedKey)
+actual suspend fun AESSymmetricKey.Companion.decodeKey(encodedKey: ByteArray): AESSymmetricKey {
+    require(encodedKey.size == 16 || encodedKey.size == 24 || encodedKey.size == 32) {
+        "AES key must be 16, 24 or 32 bytes, was ${encodedKey.size}"
+    }
+    return AESSymmetricKey(encodedKey)
+}
 
 actual suspend fun AESSymmetricKey.encodePublic() = internalKey
 
@@ -32,13 +37,14 @@ actual open class InternalGCM : Cipher<AESSymmetricKey> {
     actual override suspend fun encrypt(key: AESSymmetricKey, clearText: ByteArray): ByteArray {
         _aesGCMProvider?.let { return it.encrypt(key, clearText) }
 
-        return ktCrypto.gcmEncrypt(key.internalKey.toNSData(), clearText.toNSData()).toByteArray()
+        return ktCrypto.gcmEncrypt(key.internalKey.toNSData(), clearText.toNSData())?.toByteArray()
+            ?: throw IllegalStateException("AES-GCM encryption failed for validated key")
     }
 
     actual override suspend fun decrypt(key: AESSymmetricKey, cipherText: ByteArray): ByteArray {
         _aesGCMProvider?.let { return it.decrypt(key, cipherText) }
 
         return ktCrypto.gcmDecrypt(key.internalKey.toNSData(), cipherText.toNSData())?.toByteArray()
-            ?: throw Exception("AES-GCM decryption failed")
+            ?: throw IllegalArgumentException("AES-GCM decryption failed")
     }
 }
