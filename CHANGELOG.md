@@ -1,0 +1,100 @@
+# Changelog
+
+## 0.0.10
+
+Fixes a hang in `derive`, makes every platform agree on which P-256 private keys are valid, and
+stops the iOS backend from crashing the process on malformed input. Wire formats are unchanged
+(raw 64-byte `r ‖ s` signatures, 33-byte SEC1 compressed public keys, AES-GCM `iv ‖ ct ‖ tag`).
+
+### `Secp256r1KeyPair.derive`: one rule on every platform
+
+`derive(seq)` no longer loops forever. It now follows one rule, implemented in common code:
+
+1. `root = privateKey.encode()`, which must be 32 bytes.
+2. For `s = seq, seq + 1, ...`: `candidate = SHA256(root ‖ s as 8 bytes big-endian)`.
+3. Accept the first `candidate` with `1 ≤ candidate ≤ n − 1` (P-256 group order `n`), compared as
+   an unsigned big-endian integer in common Kotlin.
+4. Return `(fromPrivateKey(candidate), s)`. If `s` would pass `ULong.MAX_VALUE`, throw
+   `IllegalStateException` instead of wrapping to 0.
+
+Compatibility: when the first candidate is valid, which is every sequence number except about
+1 in 2^32, the result is the same as 0.0.9 on every platform. In the rare invalid case, iOS
+stopped hanging, JS stopped throwing, and the JVM and Android now return the next sequence
+number's key instead of a key whose `encode()` was not a valid P-256 scalar.
+
+### Private-key range is the same on every platform
+
+`Secp256r1KeyPair.fromPrivateKey` returns `null`, and `Secp256r1PrivateKey.fromRaw` throws
+`IllegalArgumentException`, unless the input is 32 bytes with `1 ≤ d ≤ n − 1`. The check runs in
+common code before any platform API is called.
+
+- **JVM and Android:** this is a behavior change. BouncyCastle used to accept `d = 0`, `d ≥ n`
+  and inputs of other lengths, and built keys from them (with `d ≥ n`, a public key for
+  `d mod n` but an `encode()` of the unreduced `d`).
+- **JS:** returns `null` or throws before `importKey`, instead of a WebCrypto rejection.
+- **iOS:** `fromRaw` now validates its input. Previously it stored any bytes and failed later.
+
+### iOS no longer crashes on bad input
+
+The CryptoKit shim no longer uses `try!` or force-unwraps. Bad input now fails the call:
+
+| Operation | Bad input | Result (every platform) |
+| --- | --- | --- |
+| `Secp256r1PublicKey.decode` | not a valid compressed point | throws `IllegalArgumentException` |
+| `verify` | signature not 64 bytes, or `r`/`s` out of range | returns `false` |
+| `sign`, `ECDH.sharedSecret`, `AES.GCM.encrypt` | (inputs already validated) | never fail; an internal failure throws `IllegalStateException` |
+| `AESSymmetricKey.decodeKey` | not 16, 24 or 32 bytes | throws `IllegalArgumentException` |
+| `AES.GCM.decrypt` | shorter than 28 bytes, or authentication fails | throws (JVM and JS keep their existing types; iOS throws `IllegalArgumentException` instead of a plain `Exception`) |
+
+Related changes on other platforms, made so that the table holds on all of them:
+
+- **JVM and Android:**
+  - `verify` returns `false` for a signature that is not exactly 64 bytes, and for one that
+    BouncyCastle rejects as malformed (`r` or `s` of 0 or `≥ n`). It used to throw, or build a DER
+    signature from a truncated value.
+  - `decodeKey` now checks the key length.
+  - `decode` reports every bad point as `IllegalArgumentException`.
+- **JS:**
+  - `verify` returns `false` for a signature that is not 64 bytes.
+  - `decode` requires a 33-byte compressed point (prefix `02` or `03`) and reports a WebCrypto
+    rejection as `IllegalArgumentException`. It previously also accepted 65-byte uncompressed
+    points; the JVM still does.
+
+### Tests
+
+A new `commonTest` suite runs on `jvmTest`, `jsBrowserTest`, `testReleaseUnitTest` and
+`iosSimulatorArm64Test`. It covers:
+
+- the `derive` rule, with injected digests and three fixed vectors that use real SHA-256;
+- the scalar range;
+- each malformed-input row above;
+- the existing ECDH and AES-GCM interoperability vectors, which moved from the JVM and JS test
+  sets.
+
+### Consumer searches
+
+Searched `social` and `kitkit` (both on ktcrypto 0.0.9) on 2026-12-02:
+
+- **`derive`:** no calls in either repository. `Secp256r1PrivateKey.fromRaw` is also unused.
+- **Specific JCA exceptions around ktcrypto calls:** there are two `catch` sites. Neither changes
+  behavior:
+  - `kitkit` `server/.../session/v1/SessionServiceImpl.kt:715` catches
+    `java.security.SignatureException` around `verify`. A malformed signature now makes `verify`
+    return `false`, which leads to the same `INVALID_SEQUENCE` result and recovery material as
+    the `catch`.
+  - `social` `login/core/service/.../LoginServiceImpl.kt:169-171` catches
+    `IllegalArgumentException` and `GeneralSecurityException` around `fromPrivateKey` and turns
+    them into `null`. An invalid scalar now returns `null` directly.
+- **Other call sites:** every other one either catches `Exception`, handles a `null` from
+  `fromPrivateKey`, or passes keys that were themselves produced by ktcrypto.
+- **iOS shim:** no Swift code in either repository uses the `KtCrypto` shim directly.
+
+Fullhouse consumer verification, run on 2026-12-02 against this release candidate:
+
+- **Setup:** `./fh deps publish` in workspace mode built `ktcrypto`, `lockers` (kitkit, HEAD
+  `461e8af`) and `social` (HEAD `e4a4578`) against the candidate. This compiled their JVM,
+  Android, JS and iOS variants, and `./fh deps check` passed.
+- **Consumer tests:** with the candidate resolved, `social` `jvmTest` passed (141 tests) and
+  `kitkit` `jvmTest` passed (244 tests).
+- **Fullhouse targets:** `./fh verify --target core`, `server`, `core-js`, `android` and `ios`
+  all passed.
