@@ -1,0 +1,4 @@
+# No declarations: the mingwX64 code uses the platform.windows bindings. This exists so that the
+# published klib carries the linker flags; binaries.all { linkerOpts(...) } would not reach consumers.
+package = com.latenighthack.ktcrypto.cinterop.ncrypt
+linkerOpts = -lncrypt -lbcrypt

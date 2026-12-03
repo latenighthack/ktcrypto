@@ -14,8 +14,9 @@ actual suspend fun SHA256.digest(bytes: ByteArray): ByteArray = sha256(bytes)
 // libbcrypt.a has it), so this uses the create/update/finish calls on the same pseudo-handle.
 internal fun sha256(bytes: ByteArray): ByteArray = memScoped {
     val hash = alloc<COpaquePointerVar>()
-    checkStatus(BCryptCreateHash(sha256AlgHandle, hash.ptr, null, 0u, null, 0u, 0u), "BCryptCreateHash")
+    hash.value = null
     try {
+        checkStatus(BCryptCreateHash(sha256AlgHandle, hash.ptr, null, 0u, null, 0u, 0u), "BCryptCreateHash")
         bytes.withPointer { input ->
             checkStatus(BCryptHashData(hash.value, input, bytes.size.convert(), 0u), "BCryptHashData")
         }
@@ -25,6 +26,6 @@ internal fun sha256(bytes: ByteArray): ByteArray = memScoped {
         }
         digest
     } finally {
-        BCryptDestroyHash(hash.value)
+        hash.value?.let { BCryptDestroyHash(it) }
     }
 }

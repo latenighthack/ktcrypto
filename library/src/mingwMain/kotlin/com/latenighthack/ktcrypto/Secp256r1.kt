@@ -14,7 +14,6 @@ import platform.windows.NCryptCreatePersistedKey
 import platform.windows.NCryptDeriveKey
 import platform.windows.NCryptExportKey
 import platform.windows.NCryptFinalizeKey
-import platform.windows.NCryptFreeObject
 import platform.windows.NCryptImportKey
 import platform.windows.NCryptSecretAgreement
 import platform.windows.NCryptSetProperty
@@ -62,17 +61,18 @@ private fun exportEccBlob(key: ULong, blobType: String, fields: Int): ByteArray 
 private inline fun <R> withImportedKey(provider: ULong, blobType: String, blob: ByteArray, block: (ULong) -> R): R =
     memScoped {
         val key = alloc<ULongVar>()
-        // No parameter list means no key name, so the key is ephemeral and nothing is persisted.
-        blob.withPointer { input ->
-            checkStatus(
-                NCryptImportKey(provider, 0u, blobType, null, key.ptr, input, blob.size.convert(), 0u),
-                "NCryptImportKey($blobType)",
-            )
-        }
+        key.value = 0u
         try {
+            // No parameter list means no key name, so the key is ephemeral and nothing is persisted.
+            blob.withPointer { input ->
+                checkStatus(
+                    NCryptImportKey(provider, 0u, blobType, null, key.ptr, input, blob.size.convert(), 0u),
+                    "NCryptImportKey($blobType)",
+                )
+            }
             block(key.value)
         } finally {
-            NCryptFreeObject(key.value)
+            freeNCryptHandle(key.value)
         }
     }
 
@@ -98,8 +98,9 @@ private val ecdhImplementation = object : KeyAgreement<Secp256r1PublicKey, Secp2
 
 private fun rawSecret(privateKey: ULong, publicKey: ULong): ByteArray = memScoped {
     val secret = alloc<ULongVar>()
-    checkStatus(NCryptSecretAgreement(privateKey, publicKey, secret.ptr, 0u), "NCryptSecretAgreement")
+    secret.value = 0u
     try {
+        checkStatus(NCryptSecretAgreement(privateKey, publicKey, secret.ptr, 0u), "NCryptSecretAgreement")
         val out = ByteArray(FIELD_SIZE)
         val written = alloc<UIntVar>()
         out.withPointer { output ->
@@ -113,7 +114,7 @@ private fun rawSecret(privateKey: ULong, publicKey: ULong): ByteArray = memScope
         out.reverse()
         out
     } finally {
-        NCryptFreeObject(secret.value)
+        freeNCryptHandle(secret.value)
     }
 }
 
@@ -135,31 +136,31 @@ actual class Secp256r1PublicKey(val internalKey: ByteArray) : PublicKey {
 
 private fun verifyHash(xy: ByteArray, hash: ByteArray, signature: ByteArray): Boolean = memScoped {
     val algorithm = alloc<COpaquePointerVar>()
-    checkStatus(
-        BCryptOpenAlgorithmProvider(algorithm.ptr, ECDSA_P256_ALGORITHM, null, 0u),
-        "BCryptOpenAlgorithmProvider",
-    )
+    val key = alloc<COpaquePointerVar>()
+    algorithm.value = null
+    key.value = null
     try {
-        val key = alloc<COpaquePointerVar>()
+        checkStatus(
+            BCryptOpenAlgorithmProvider(algorithm.ptr, ECDSA_P256_ALGORITHM, null, 0u),
+            "BCryptOpenAlgorithmProvider",
+        )
         val blob = eccPublicBlob(ECDSA_PUBLIC_P256_MAGIC, xy)
         val imported = blob.withPointer { input ->
             BCryptImportKeyPair(algorithm.value, null, ECC_PUBLIC_BLOB, key.ptr, input, blob.size.convert(), 0u)
         }
         // A key CNG rejects verifies nothing.
         if (imported != 0) return@memScoped false
-        try {
-            hash.withPointer { digest ->
-                signature.withPointer { sig ->
-                    BCryptVerifySignature(
-                        key.value, null, digest, hash.size.convert(), sig, signature.size.convert(), 0u,
-                    ) == 0
-                }
+
+        hash.withPointer { digest ->
+            signature.withPointer { sig ->
+                BCryptVerifySignature(
+                    key.value, null, digest, hash.size.convert(), sig, signature.size.convert(), 0u,
+                ) == 0
             }
-        } finally {
-            BCryptDestroyKey(key.value)
         }
     } finally {
-        BCryptCloseAlgorithmProvider(algorithm.value, 0u)
+        key.value?.let { BCryptDestroyKey(it) }
+        algorithm.value?.let { BCryptCloseAlgorithmProvider(it, 0u) }
     }
 }
 
@@ -213,12 +214,13 @@ actual class Secp256r1KeyPair(
 actual suspend fun Secp256r1KeyPair.Companion.generate(): Secp256r1KeyPair = withKeyStorageProvider { provider ->
     memScoped {
         val key = alloc<ULongVar>()
-        // A null key name makes the key ephemeral.
-        checkStatus(
-            NCryptCreatePersistedKey(provider, key.ptr, ECDH_P256_ALGORITHM, null, 0u, 0u),
-            "NCryptCreatePersistedKey",
-        )
+        key.value = 0u
         try {
+            // A null key name makes the key ephemeral.
+            checkStatus(
+                NCryptCreatePersistedKey(provider, key.ptr, ECDH_P256_ALGORITHM, null, 0u, 0u),
+                "NCryptCreatePersistedKey",
+            )
             // The private scalar can only be exported if the policy allows it before finalizing.
             val policy = alloc<UIntVar>()
             policy.value = NCRYPT_ALLOW_PLAINTEXT_EXPORT_FLAG.convert()
@@ -239,7 +241,7 @@ actual suspend fun Secp256r1KeyPair.Companion.generate(): Secp256r1KeyPair = wit
                 fields.fill(0)
             }
         } finally {
-            NCryptFreeObject(key.value)
+            freeNCryptHandle(key.value)
         }
     }
 }

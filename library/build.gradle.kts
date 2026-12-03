@@ -21,11 +21,9 @@ kotlin {
     jvm {
     }
     // Windows: CNG (bcrypt/ncrypt) through the built-in platform.windows bindings.
-    // platform.windows already links -lbcrypt, but not -lncrypt.
+    // The ncrypt cinterop only carries -lncrypt -lbcrypt into the klib, for consumers' binaries.
     mingwX64 {
-        binaries.all {
-            linkerOpts("-lncrypt")
-        }
+        compilations.getByName("main").cinterops.create("ncrypt")
     }
     androidTarget {
         publishLibraryVariants("release")

@@ -12,7 +12,8 @@ import platform.windows.NCryptOpenStorageProvider
  */
 
 // Pseudo-handles (Windows 10+). The mingw-w64 headers in the Kotlin/Native sysroot do not define these
-// macros; the values are the documented ones from the Windows SDK's bcrypt.h.
+// macros. Values from Microsoft's "CNG Algorithm Pseudo-handles" table:
+// https://learn.microsoft.com/en-us/windows/win32/seccng/cng-algorithm-pseudo-handles
 private const val SHA256_ALG_HANDLE_VALUE = 0x00000041L
 private const val AES_GCM_ALG_HANDLE_VALUE = 0x000001E1L
 
@@ -40,12 +41,18 @@ internal inline fun <R> ByteArray.withPointer(block: (CPointer<UByteVar>) -> R):
 /** Opens the software key storage provider, runs [block] and frees the provider. */
 internal inline fun <R> withKeyStorageProvider(block: (provider: ULong) -> R): R = memScoped {
     val handle = alloc<ULongVar>()
-    openKeyStorageProvider(handle.ptr)
+    handle.value = 0u
     try {
+        openKeyStorageProvider(handle.ptr)
         block(handle.value)
     } finally {
-        NCryptFreeObject(handle.value)
+        freeNCryptHandle(handle.value)
     }
+}
+
+/** NCryptFreeObject, skipping the null handle left behind when creation failed. */
+internal fun freeNCryptHandle(handle: ULong) {
+    if (handle != 0uL) NCryptFreeObject(handle)
 }
 
 internal fun openKeyStorageProvider(handle: CPointer<ULongVar>) {

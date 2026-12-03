@@ -70,13 +70,14 @@ private fun gcm(
     tag: ByteArray,
 ): Int = memScoped {
     val handle = alloc<COpaquePointerVar>()
-    key.withPointer { secret ->
-        checkStatus(
-            BCryptGenerateSymmetricKey(aesGcmAlgHandle, handle.ptr, null, 0u, secret, key.size.convert(), 0u),
-            "BCryptGenerateSymmetricKey",
-        )
-    }
+    handle.value = null
     try {
+        key.withPointer { secret ->
+            checkStatus(
+                BCryptGenerateSymmetricKey(aesGcmAlgHandle, handle.ptr, null, 0u, secret, key.size.convert(), 0u),
+                "BCryptGenerateSymmetricKey",
+            )
+        }
         iv.withPointer { ivPointer ->
             tag.withPointer { tagPointer ->
                 // BCRYPT_INIT_AUTH_MODE_INFO
@@ -110,6 +111,6 @@ private fun gcm(
             }
         }
     } finally {
-        BCryptDestroyKey(handle.value)
+        handle.value?.let { BCryptDestroyKey(it) }
     }
 }
