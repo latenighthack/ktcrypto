@@ -45,7 +45,17 @@ every operation then throws `UnsupportedOperationException`.
 ### Verification status
 
 - **Windows on real hardware:** TODO(root): Windows real-hardware status.
-- **Fullhouse consumers:** TODO(root): Fullhouse consumer results.
+- **Fullhouse consumers**, run on 2026-12-03 against `23ead8c`:
+  - **Setup:** `./fh deps publish` in workspace mode built `ktcrypto`, `lockers` (kitkit, HEAD
+    `461e8af`) and `social` (HEAD `e4a4578`) against the candidate. This compiled their JVM,
+    Android, JS and iOS variants, and `./fh deps check` passed.
+  - **Consumer tests:** `social` `jvmTest` passed (141 tests) and `kitkit` `jvmTest` passed (244
+    tests).
+  - **Fullhouse targets:** `./fh verify --target core`, `server`, `core-js`, `android` and `ios`
+    all passed.
+  - **Not covered:** neither consumer uses the macOS, Linux or Windows targets yet.
+- **Linux**, in Docker on a Mac: the suite passed on `linuxX64` and `linuxArm64` under Ubuntu 24.04
+  and Fedora 43, as did the two-OpenSSL run, the missing-libcrypto test and the symbol check.
 
 ## 0.0.10
 
