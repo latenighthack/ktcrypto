@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.1.1
+
+Additive only; every existing signature and wire format is unchanged.
+
+- `AES.GCM.encrypt(key, clearText, aad)` and `AES.GCM.decrypt(key, cipherText, aad)`: AES-GCM with
+  associated data. Output layout is still `iv (12) ‖ ciphertext ‖ tag (16)`; the AAD is authenticated but
+  not stored. An empty `aad` is identical to the overloads without it (which now delegate to them), so
+  ciphertexts interoperate both ways. A wrong AAD fails with the same authentication-failure error as a
+  tampered ciphertext on each platform.
+- `HMAC.SHA256.mac(key, data)`.
+- `HKDF.SHA256.derive(ikm, salt, info, length)` (RFC 5869; empty salt means 32 zero bytes; `length` in
+  `0..8160`, otherwise `IllegalArgumentException`).
+
+| Targets | AES-GCM AAD | HMAC / HKDF |
+| --- | --- | --- |
+| JVM, Android | `Cipher.updateAAD` | `javax.crypto.Mac`; HKDF built on it |
+| JS | WebCrypto `additionalData` | WebCrypto HMAC and HKDF |
+| iOS, macOS | CryptoKit `seal`/`open(authenticating:)` through new `KtCrypto.gcmEncrypt/gcmDecrypt(…aad)` shim methods | CryptoKit `HMAC` and `HKDF` through new shim methods |
+| Linux | OpenSSL `EVP_*Update` with a null output (AAD) | Common code on `SHA256.digest` |
+| Windows | CNG `pbAuthData` | Common code on `SHA256.digest` |
+
+On Apple targets a custom `_aesGCMProvider` only serves calls with empty AAD.
+
 ## 0.1.0
 
 Adds macOS, Linux and Windows targets. Wire formats are unchanged (raw 64-byte `r ‖ s` signatures,

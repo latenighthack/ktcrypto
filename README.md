@@ -1,7 +1,7 @@
 # KtCrypto
 
 KtCrypto is a Kotlin Multiplatform library of a few cryptographic primitives behind one `suspend` API:
-SHA-256, secure random bytes, AES-GCM, and ECDSA signatures and ECDH key agreement on P-256
+SHA-256, HMAC-SHA256, HKDF-SHA256, secure random bytes, AES-GCM (with optional associated data), and ECDSA signatures and ECDH key agreement on P-256
 (secp256r1). Each platform uses its own crypto backend, and keys, signatures and ciphertexts use the
 same wire formats everywhere, so data produced on one platform can be read on any other. It is
 published as `com.latenighthack.ktcrypto:ktcrypto-library`.

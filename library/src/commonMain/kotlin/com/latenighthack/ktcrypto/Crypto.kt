@@ -61,6 +61,19 @@ class AES {
 expect open class InternalGCM() : Cipher<AESSymmetricKey> {
     override suspend fun decrypt(key: AESSymmetricKey, cipherText: ByteArray): ByteArray
     override suspend fun encrypt(key: AESSymmetricKey, clearText: ByteArray): ByteArray
+
+    /**
+     * Encrypts [clearText], authenticating [aad] (additional authenticated data) that is not encrypted
+     * and not part of the output. Output is `iv(12) ‖ ciphertext ‖ tag(16)`, the same layout as the
+     * overload without [aad]; an empty [aad] gives exactly that overload's behavior.
+     */
+    suspend fun encrypt(key: AESSymmetricKey, clearText: ByteArray, aad: ByteArray): ByteArray
+
+    /**
+     * Decrypts the output of [encrypt], requiring the same [aad]. A wrong [aad], key or tampered input
+     * fails with the platform's existing authentication-failure error, as the overload without [aad] does.
+     */
+    suspend fun decrypt(key: AESSymmetricKey, cipherText: ByteArray, aad: ByteArray): ByteArray
 }
 
 expect suspend fun AES.Companion.generateKey(bits: Int = 256): AESSymmetricKey

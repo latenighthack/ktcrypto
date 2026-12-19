@@ -46,7 +46,13 @@ private inline fun <T> OpenSslScope.withCipherContext(block: (CPointer<EVP_CIPHE
 
 /** Wire format: iv(12) ‖ ciphertext ‖ tag(16). */
 actual open class InternalGCM : Cipher<AESSymmetricKey> {
-    actual override suspend fun encrypt(key: AESSymmetricKey, clearText: ByteArray): ByteArray {
+    actual override suspend fun encrypt(key: AESSymmetricKey, clearText: ByteArray): ByteArray =
+        encrypt(key, clearText, ByteArray(0))
+
+    actual override suspend fun decrypt(key: AESSymmetricKey, cipherText: ByteArray): ByteArray =
+        decrypt(key, cipherText, ByteArray(0))
+
+    actual suspend fun encrypt(key: AESSymmetricKey, clearText: ByteArray, aad: ByteArray): ByteArray {
         val iv = RNG.randomBytes(IV_SIZE)
         return openssl {
             val cipher = gcmCipher(key.internalKey.size)
@@ -57,6 +63,11 @@ actual open class InternalGCM : Cipher<AESSymmetricKey> {
                     .check("EVP_EncryptInit_ex")
 
                 val written = mem.alloc<IntVar>()
+                if (aad.isNotEmpty()) {
+                    // A null output buffer makes the update call consume AAD rather than plaintext.
+                    api.EVP_EncryptUpdate!!.invoke(context, null, written.ptr, native(aad), aad.size)
+                        .check("EVP_EncryptUpdate (aad)")
+                }
                 val out = buffer(clearText.size)
                 if (clearText.isNotEmpty()) {
                     api.EVP_EncryptUpdate!!.invoke(context, out, written.ptr, native(clearText), clearText.size)
@@ -73,7 +84,7 @@ actual open class InternalGCM : Cipher<AESSymmetricKey> {
         }
     }
 
-    actual override suspend fun decrypt(key: AESSymmetricKey, cipherText: ByteArray): ByteArray = openssl {
+    actual suspend fun decrypt(key: AESSymmetricKey, cipherText: ByteArray, aad: ByteArray): ByteArray = openssl {
         require(cipherText.size >= IV_SIZE + TAG_SIZE) { "AES-GCM input is shorter than 28 bytes" }
         val iv = cipherText.copyOfRange(0, IV_SIZE)
         val body = cipherText.copyOfRange(IV_SIZE, cipherText.size - TAG_SIZE)
@@ -87,6 +98,10 @@ actual open class InternalGCM : Cipher<AESSymmetricKey> {
                 .check("EVP_DecryptInit_ex")
 
             val written = mem.alloc<IntVar>()
+            if (aad.isNotEmpty()) {
+                api.EVP_DecryptUpdate!!.invoke(context, null, written.ptr, native(aad), aad.size)
+                    .check("EVP_DecryptUpdate (aad)")
+            }
             val out = buffer(body.size)
             if (body.isNotEmpty()) {
                 api.EVP_DecryptUpdate!!.invoke(context, out, written.ptr, native(body), body.size)

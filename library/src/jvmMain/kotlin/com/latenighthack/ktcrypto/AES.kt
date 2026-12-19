@@ -24,21 +24,29 @@ actual class AESSymmetricKey(val internalKey: ByteArray) : SymmetricKey {
 
 actual open class InternalGCM : Cipher<AESSymmetricKey> {
     actual override suspend fun encrypt(key: AESSymmetricKey, clearText: ByteArray): ByteArray =
+        encrypt(key, clearText, ByteArray(0))
+
+    actual override suspend fun decrypt(key: AESSymmetricKey, cipherText: ByteArray): ByteArray =
+        decrypt(key, cipherText, ByteArray(0))
+
+    actual suspend fun encrypt(key: AESSymmetricKey, clearText: ByteArray, aad: ByteArray): ByteArray =
         javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").let { cipher ->
             val keySpec = SecretKeySpec(key.internalKey, "AES")
             cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, keySpec)
+            cipher.updateAAD(aad)
 
             val cipherText = cipher.doFinal(clearText)
 
             byteArrayOf(*cipher.iv, *cipherText)
         }
 
-    actual override suspend fun decrypt(key: AESSymmetricKey, cipherText: ByteArray): ByteArray =
+    actual suspend fun decrypt(key: AESSymmetricKey, cipherText: ByteArray, aad: ByteArray): ByteArray =
         javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").let { cipher ->
             val keySpec = SecretKeySpec(key.internalKey, "AES")
             val params = GCMParameterSpec(128, cipherText, 0, 12)
 
             cipher.init(javax.crypto.Cipher.DECRYPT_MODE, keySpec, params)
+            cipher.updateAAD(aad)
             cipher.doFinal(cipherText, 12, cipherText.size - 12)
         }
 }

@@ -34,17 +34,24 @@ var _aesGCMProvider: GCMProvider? = null
 
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 actual open class InternalGCM : Cipher<AESSymmetricKey> {
-    actual override suspend fun encrypt(key: AESSymmetricKey, clearText: ByteArray): ByteArray {
-        _aesGCMProvider?.let { return it.encrypt(key, clearText) }
+    actual override suspend fun encrypt(key: AESSymmetricKey, clearText: ByteArray): ByteArray =
+        encrypt(key, clearText, ByteArray(0))
 
-        return ktCrypto.gcmEncrypt(key.internalKey.toNSData(), clearText.toNSData())?.toByteArray()
+    actual override suspend fun decrypt(key: AESSymmetricKey, cipherText: ByteArray): ByteArray =
+        decrypt(key, cipherText, ByteArray(0))
+
+    // A custom [GCMProvider] cannot authenticate AAD, so it only serves calls with empty AAD.
+    actual suspend fun encrypt(key: AESSymmetricKey, clearText: ByteArray, aad: ByteArray): ByteArray {
+        if (aad.isEmpty()) _aesGCMProvider?.let { return it.encrypt(key, clearText) }
+
+        return ktCrypto.gcmEncrypt(key.internalKey.toNSData(), clearText.toNSData(), aad.toNSData())?.toByteArray()
             ?: throw IllegalStateException("AES-GCM encryption failed for validated key")
     }
 
-    actual override suspend fun decrypt(key: AESSymmetricKey, cipherText: ByteArray): ByteArray {
-        _aesGCMProvider?.let { return it.decrypt(key, cipherText) }
+    actual suspend fun decrypt(key: AESSymmetricKey, cipherText: ByteArray, aad: ByteArray): ByteArray {
+        if (aad.isEmpty()) _aesGCMProvider?.let { return it.decrypt(key, cipherText) }
 
-        return ktCrypto.gcmDecrypt(key.internalKey.toNSData(), cipherText.toNSData())?.toByteArray()
+        return ktCrypto.gcmDecrypt(key.internalKey.toNSData(), cipherText.toNSData(), aad.toNSData())?.toByteArray()
             ?: throw IllegalArgumentException("AES-GCM decryption failed")
     }
 }
