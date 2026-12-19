@@ -17,6 +17,7 @@ base { archivesName.set("ktcrypto-library") }
 kotlin {
     js {
         browser()
+        nodejs()
     }
     jvm {
     }
