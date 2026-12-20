@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0
 
 Adds the X-Wing hybrid post-quantum KEM and single-shot HPKE. Additive for the API; every existing
 signature and wire format is unchanged. One dependency change on Android (below).
