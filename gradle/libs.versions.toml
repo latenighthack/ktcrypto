@@ -5,11 +5,9 @@ kotlinx = "1.9.0"
 android-minSdk = "26"
 android-compileSdk = "34"
 bouncycastle-jvm = "1.79"
-bouncycastle = "1.70"
 
 [libraries]
 bouncycastle-jvm = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle-jvm" }
-bouncycastle = { module = "org.bouncycastle:bcprov-jdk15on", version.ref = "bouncycastle" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx" }

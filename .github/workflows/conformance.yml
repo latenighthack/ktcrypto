@@ -23,6 +23,17 @@ jobs:
           :library:testReleaseUnitTest :library:iosSimulatorArm64Test
           :library:macosArm64Test
           --no-build-cache --console=plain
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Go opens the HPKE messages each platform sealed; checked-in vectors still hold
+        working-directory: scripts/xwing-vectors
+        env:
+          GOTOOLCHAIN: go1.26.12
+        run: |
+          go run . verify ../../library/build/test-results/*/*.xml
+          go test .
       - name: Upload test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

@@ -77,7 +77,14 @@ kotlin {
         }
         val androidMain by getting {
             dependencies {
-                implementation(libs.bouncycastle)
+                // Same BouncyCastle as the JVM: X-Wing needs ML-KEM, which bcprov-jdk15on 1.70 lacks.
+                implementation(libs.bouncycastle.jvm)
+            }
+        }
+        val jsMain by getting {
+            dependencies {
+                // X-Wing. Exact version; it pins @noble/curves, @noble/hashes and @noble/ciphers 2.4.0 exactly.
+                implementation(npm("@noble/post-quantum", "0.7.1"))
             }
         }
         val commonTest by getting {

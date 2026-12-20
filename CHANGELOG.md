@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+Adds the X-Wing hybrid post-quantum KEM and single-shot HPKE. Additive for the API; every existing
+signature and wire format is unchanged. One dependency change on Android (below).
+
+- `XWing` (draft-connolly-cfrg-xwing-kem-11): `generateKeyPair()`, `privateKeyFromSeed(seed)`,
+  `keyPairFromSeed(seed)`, `publicKey(privateKey)`, `encapsulate(publicKey)`, `decapsulate(privateKey,
+  ciphertext)`, `isAvailable()`. `XWingPrivateKey.encode()` is the 32-byte seed; `XWingPublicKey` is
+  1216 bytes (`decode`/`encode`); ciphertexts are 1120 bytes.
+- `Hpke.XWingSha256Aes256Gcm.seal(publicKey, info, aad, plaintext): HpkeSealed(enc, ciphertext)` and
+  `open(privateKey, enc, info, aad, ciphertext)`: RFC 9180 base mode, KEM `0x647a`, HKDF-SHA256,
+  AES-256-GCM. Every open failure throws `HpkeOpenException`.
+- Interoperates byte for byte with Go 1.26.12 `crypto/hpke` (`MLKEM768X25519()`, `HKDFSHA256()`,
+  `AES256GCM()`), including Go's rejection of public keys with ML-KEM coefficients ≥ q and of
+  low-order X25519 components.
+
+| Targets | X-Wing backend |
+| --- | --- |
+| JVM, Android | BouncyCastle 1.79 lightweight ML-KEM-768, X25519, SHAKE256 and SHA3-256, composed per the draft (BouncyCastle 1.79's own `xwing` package is an older draft). AES-GCM with an explicit nonce via JCA |
+| JS | `@noble/post-quantum` 0.7.1 `ml_kem768_x25519` (exact pins of `@noble/curves`, `@noble/hashes`, `@noble/ciphers` 2.4.0); AES-GCM via WebCrypto. ESM-only: Node 20.19+ |
+| iOS 26+, macOS 26+ | CryptoKit `XWingMLKEM768X25519` through new `KtCryptoXWing` shim methods (`native/KtCrypto/XWing.swift`), plus CryptoKit AES-GCM with an explicit nonce. Deployment targets stay iOS 16 / macOS 13; the shim checks availability at run time |
+| iOS < 26, macOS < 26, Linux, Windows | None: `XWing.isAvailable()` is false and operations throw `UnsupportedOperationException` |
+
+### Android now uses `bcprov-jdk18on` 1.79
+
+The Android variant depended on `org.bouncycastle:bcprov-jdk15on:1.70`, which has no ML-KEM. It now uses
+`bcprov-jdk18on:1.79`, as the JVM already did. An Android app that also pulls in `bcprov-jdk15on` gets
+duplicate-class errors and must move to `bcprov-jdk18on`. P-256 behavior is unchanged (all Android unit
+tests pass).
+
+### Tests
+
+- `scripts/xwing-vectors`: a Go 1.26.12 program that generates and checks the vectors (see its README):
+  the draft's Appendix C KATs, draft-ietf-hpke-pq's X-Wing KEM values and key schedule, key pairs from
+  fixed seeds, Go-sealed messages, 28 negative cases, invalid public keys, and messages sealed by
+  ktcrypto on each platform, which Go opens (`go run . verify` / `go test`).
+- commonTest `XWingKemTest`, `XWingValidationTest`, `HpkeXWingTest`, `HpkeSealSampleTest`. The
+  derandomized draft encapsulation KAT runs where the backend supports it (JVM, Android, JS).
+- Messages sealed on the JVM, Android (unit tests), JS (Node and ChromeHeadless), macOS and the iOS
+  simulator were opened by Go and are checked in; every target opens all of them.
+
 ## 0.1.1
 
 Additive only; every existing signature and wire format is unchanged.

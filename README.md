@@ -1,8 +1,8 @@
 # KtCrypto
 
 KtCrypto is a Kotlin Multiplatform library of a few cryptographic primitives behind one `suspend` API:
-SHA-256, HMAC-SHA256, HKDF-SHA256, secure random bytes, AES-GCM (with optional associated data), and ECDSA signatures and ECDH key agreement on P-256
-(secp256r1). Each platform uses its own crypto backend, and keys, signatures and ciphertexts use the
+SHA-256, HMAC-SHA256, HKDF-SHA256, secure random bytes, AES-GCM (with optional associated data), ECDSA signatures and ECDH key agreement on P-256
+(secp256r1), and the X-Wing hybrid post-quantum KEM with single-shot HPKE (where a backend exists; see below). Each platform uses its own crypto backend, and keys, signatures and ciphertexts use the
 same wire formats everywhere, so data produced on one platform can be read on any other. It is
 published as `com.latenighthack.ktcrypto:ktcrypto-library`.
 
@@ -26,6 +26,44 @@ published as `com.latenighthack.ktcrypto:ktcrypto-library`.
 | P-256 public key | 33 bytes, SEC1 compressed |
 | P-256 private key | 32 bytes, the raw big-endian scalar |
 | AES-GCM ciphertext | `iv (12 bytes) ‖ ciphertext ‖ tag (16 bytes)` |
+| X-Wing private key | 32 bytes, the seed (draft `sk`) |
+| X-Wing public key | 1216 bytes, `ML-KEM-768 encapsulation key (1184) ‖ X25519 public key (32)` |
+| X-Wing ciphertext / HPKE `enc` | 1120 bytes, `ML-KEM-768 ciphertext (1088) ‖ X25519 ephemeral key (32)` |
+| HPKE ciphertext | AES-256-GCM `ciphertext ‖ tag (16 bytes)`; the nonce is derived, not sent |
+
+## X-Wing and HPKE
+
+`XWing` implements [draft-connolly-cfrg-xwing-kem-11](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/11/)
+(ML-KEM-768 + X25519, SHA3-256 combiner). `Hpke.XWingSha256Aes256Gcm` is RFC 9180 HPKE base mode with
+KEM X-Wing (`0x647a`), KDF HKDF-SHA256 and AEAD AES-256-GCM, one message per encapsulation. Both match
+Go 1.26's `crypto/hpke` (`MLKEM768X25519()`, `HKDFSHA256()`, `AES256GCM()`) byte for byte: Go-sealed
+messages open on every platform and every platform's messages open in Go.
+
+```kotlin
+val recipient = XWing.generateKeyPair()                  // or XWing.keyPairFromSeed(seed32)
+val sealed = Hpke.XWingSha256Aes256Gcm.seal(recipient.publicKey, info, aad, plaintext)
+// send sealed.enc (1120 bytes) and sealed.ciphertext
+val opened = Hpke.XWingSha256Aes256Gcm.open(recipient.privateKey, sealed.enc, info, aad, sealed.ciphertext)
+```
+
+`open` throws `HpkeOpenException` for every failure (wrong key, tampered `enc` or ciphertext, different
+`info` or `aad`, malformed sizes) and never returns partial plaintext. `XWingPublicKey.decode` rejects
+keys Go rejects (wrong length, ML-KEM coefficient ≥ q). Like Go, an X25519 component that is a low-order
+point is rejected (`IllegalArgumentException` from `XWing`, `HpkeOpenException` from `open`).
+
+| Platform | X-Wing backend |
+| --- | --- |
+| JVM, Android | BouncyCastle `bcprov-jdk18on` 1.79: ML-KEM-768, X25519, SHAKE256 and SHA3-256 composed per the draft (BouncyCastle's own `xwing` package implements an older draft and is not used). AES-GCM via JCA |
+| JS | [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum) 0.7.1 `ml_kem768_x25519` (pins `@noble/curves`/`hashes`/`ciphers` 2.4.0). AES-GCM via WebCrypto. The package is ESM-only: Node needs 20.19+ (CommonJS `require` of ESM) |
+| iOS 26+, macOS 26+ | CryptoKit `XWingMLKEM768X25519` and `AES.GCM` through the Swift shim |
+| iOS 16–25, macOS 13–25 | None |
+| Linux, Windows | None yet |
+
+Where there is no backend, `XWing.isAvailable()` is `false` and key generation, `publicKey`,
+`encapsulate`, `decapsulate`, `seal` and `open` throw `UnsupportedOperationException`.
+`XWing.privateKeyFromSeed` and `XWingPublicKey.decode` work everywhere.
+
+Interoperability vectors and the Go reference live in [`scripts/xwing-vectors`](scripts/xwing-vectors/README.md).
 
 ## Linux: OpenSSL 3
 
